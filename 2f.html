@@ -41,6 +41,14 @@ html,body{margin:0;height:100%;height:100dvh;background:#000;color:var(--kinari)
 #bub b{color:#C8602A}
 #tgbtn{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 52px);z-index:6;height:44px;padding:0 12px;border-radius:22px;border:0;background:rgba(22,20,18,.78);color:#fff;font-size:13px;display:none}
 @media (prefers-reduced-motion:reduce){#tg img{animation:none!important}}
+#rec{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));z-index:9;width:64px;height:64px;border-radius:50%;border:4px solid #fff;background:#e0362c;display:none;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#rec.on{background:#fff}#rec.on::after{content:"";position:absolute;inset:16px;border-radius:4px;background:#e0362c}
+#rect{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(max(20px,calc(env(safe-area-inset-bottom) + 12px)) + 70px);z-index:9;color:#fff;font:700 13px/1 sans-serif;background:rgba(224,54,44,.9);padding:6px 10px;border-radius:999px;display:none}
+#sheet{position:fixed;inset:0;z-index:20;background:rgba(22,20,18,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+#sheet video{max-height:62vh;max-width:90vw;border-radius:12px;background:#000}
+#sheet button,#sheet a{min-height:48px;padding:0 22px;border-radius:999px;border:0;font:700 16px/48px inherit;text-decoration:none;text-align:center}
+#save{background:#C8602A;color:#fff}#close{background:#F3EEE3;color:#1E1E1E}
+#sheet p{color:#d9d0c2;margin:0;font-size:13px;text-align:center}
 </style>
 </head>
 <body>
@@ -64,6 +72,8 @@ html,body{margin:0;height:100%;height:100dvh;background:#000;color:var(--kinari)
 <div id="act"><span id="actt"></span></div>
 <div id="tg"><img src="img/tanguy.webp" alt=""></div>
 <div id="bub"><span id="bubt"></span></div>
+<button id="rec" aria-label="record"></button><div id="rect"></div>
+<div id="sheet"><video id="pv" playsinline controls loop></video><button id="save"></button><button id="close"></button><p id="shtip"></p></div>
 <button id="tgbtn" aria-pressed="true">解説 ON</button>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
@@ -300,6 +310,43 @@ function stopGuide(){talkToken++;try{speechSynthesis.cancel()}catch(e){}duck(fal
 $('tgbtn').addEventListener('click',()=>{guideOn=!guideOn;$('tgbtn').textContent=guideOn?['解説 ON','Guide ON','导览 开'][LN]:['解説 OFF','Guide OFF','导览 关'][LN];$('tgbtn').setAttribute('aria-pressed',guideOn);if(!guideOn)stopGuide();else if(scene>=0)guide(scene)});
 function unlockSpeech(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);speechSynthesis.getVoices()}catch(e){}}
 
+
+/* ================= 10-second recorder ================= */
+const RL=[['録画','REC','录制'],['保存・シェア','Save / Share','保存・分享'],['閉じる','Close','关闭'],['「ビデオを保存」で写真アプリへ。インスタにそのまま投稿できます。#TsubameBlackHouse','Tap “Save Video” to keep it, then post it with #TsubameBlackHouse.','保存到相册后即可发布。#TsubameBlackHouse']];
+let recCanvas=null,recCtx=null,recording=false,recBlob=null,recType='';
+function pickType(){for(const t of ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}return ''}
+function drawComposite(){
+  const k=recCanvas.width/innerWidth;const c=recCtx;c.setTransform(1,0,0,1,0,0);c.fillStyle='#000';c.fillRect(0,0,recCanvas.width,recCanvas.height);c.setTransform(k,0,0,k,0,0);
+  const v=document.querySelector('#ar video');if(v&&v.readyState>=2){const r=v.getBoundingClientRect();c.drawImage(v,r.left,r.top,r.width,r.height)}
+  c.drawImage(fxc,0,0,innerWidth,innerHeight);
+  const ti=document.querySelector('#tg img');if(tg.classList.contains('in')||tg.classList.contains('walk')){const r=ti.getBoundingClientRect();if(r.right>0)c.drawImage(ti,r.left,r.top,r.width,r.height)}
+  if(getComputedStyle(bub).opacity>.5){const r=bubt.getBoundingClientRect();c.fillStyle='#F3EEE3';c.beginPath();c.roundRect(r.left,r.top,r.width,r.height,16);c.fill();
+    c.fillStyle='#1E1E1E';c.font='16px "Hiragino Sans","Noto Sans JP",sans-serif';const words=bubt.textContent;let line='',y=r.top+28;
+    for(const ch of [...words]){if(c.measureText(line+ch).width>r.width-32){c.fillText(line,r.left+16,y);line=ch;y+=24}else line+=ch}c.fillText(line,r.left+16,y)}
+  c.fillStyle='rgba(243,238,227,.9)';c.font='700 13px sans-serif';c.textAlign='right';c.fillText('Tsubame Black House ・ Asakusa',innerWidth-12,innerHeight-14);c.textAlign='left';
+}
+async function record(){
+  if(recording)return;recording=true;
+  recCanvas=recCanvas||document.createElement('canvas');const w=720,h=Math.round(720*innerHeight/innerWidth/2)*2;recCanvas.width=w;recCanvas.height=h;recCtx=recCanvas.getContext('2d');
+  const vs=recCanvas.captureStream(30);let stream=vs;
+  try{if(ac){const dest=ac.createMediaStreamDestination();master.connect(dest);stream=new MediaStream([...vs.getVideoTracks(),...dest.stream.getAudioTracks()])}}catch(e){}
+  recType=pickType();let mr;try{mr=new MediaRecorder(stream,recType?{mimeType:recType,videoBitsPerSecond:6e6}:undefined)}catch(e){recording=false;return}
+  const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  $('rec').classList.add('on');$('rect').style.display='block';
+  let left=10;$('rect').textContent='● '+left;const iv=setInterval(()=>{left--;$('rect').textContent='● '+left;if(left<=0)stop()},1000);
+  let raf;const loop=()=>{drawComposite();raf=requestAnimationFrame(loop)};loop();
+  function stop(){clearInterval(iv);if(mr.state!=='inactive')mr.stop()}
+  mr.onstop=()=>{cancelAnimationFrame(raf);recording=false;$('rec').classList.remove('on');$('rect').style.display='none';
+    recBlob=new Blob(chunks,{type:(recType||'video/webm').split(';')[0]});$('pv').src=URL.createObjectURL(recBlob);$('sheet').style.display='flex';$('pv').play().catch(()=>{})};
+  $('rec').onclick=()=>stop();
+  mr.start(250);
+}
+$('rec').addEventListener('click',()=>{if(!recording)record()});
+$('close').addEventListener('click',()=>{$('sheet').style.display='none';$('pv').pause();$('rec').onclick=null});
+$('save').addEventListener('click',async()=>{if(!recBlob)return;const ext=recBlob.type.includes('mp4')?'mp4':'webm';const file=new File([recBlob],'tsubame-black-house.'+ext,{type:recBlob.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Tsubame Black House',text:'#TsubameBlackHouse @tsubame_asakusa'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(recBlob);a.download=file.name;document.body.appendChild(a);a.click();a.remove()});
+
 /* ================= AR ================= */
 let mind=null;const clock=new THREE.Clock();
 function enter(i){
@@ -321,7 +368,7 @@ async function start(){
   const {renderer,scene:sc,camera}=mind;
   for(let i=0;i<3;i++){const a=mind.addAnchor(i);a.onTargetFound=()=>enter(i)}
   try{await mind.start()}catch(e){$('go').disabled=false;$('go').textContent='カメラを許可してください ・ Allow the camera';return}
-  $('start').style.display='none';$('snd').style.display='block';$('tgbtn').style.display='block';$('tgbtn').textContent=['解説 ON','Guide ON','导览 开'][LN];
+  $('start').style.display='none';$('snd').style.display='block';$('tgbtn').style.display='block';$('rec').style.display='block';$('save').textContent=RL[1][LN];$('close').textContent=RL[2][LN];$('shtip').textContent=RL[3][LN];$('tgbtn').textContent=['解説 ON','Guide ON','导览 开'][LN];
   if(ac&&ac.state==='suspended')ac.resume();
   setTimeout(()=>dispatchEvent(new Event('resize')),600);
   renderer.setAnimationLoop(()=>{const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime;
