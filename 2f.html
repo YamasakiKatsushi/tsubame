@@ -84,12 +84,13 @@ const rand=(a,b)=>a+Math.random()*(b-a);
 
 /* ================= sound ================= */
 let ac=null,master=null,bed=[],muted=false;
+const LV=[.16,.2,.12]; // background levels: rain, sea, breeze
 function noise(sec){const b=ac.createBuffer(1,ac.sampleRate*sec,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
 function loopNoise(type,freq,q){const s=ac.createBufferSource();s.buffer=noise(3);s.loop=true;const f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;s.connect(f);s.start();return f}
 function bus(src,v=0){const g=ac.createGain();g.gain.value=v;src.connect(g);g.connect(master);return g}
 let patter=null;
 function initSound(){
-  ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.9;master.connect(ac.destination);
+  ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.7;master.connect(ac.destination);
   bed[0]=bus(loopNoise('highpass',1800,.4));                       // rain hiss
   const sw=ac.createGain();sw.gain.value=.6;loopNoise('lowpass',480,.7).connect(sw);
   const lfo=ac.createOscillator();lfo.frequency.value=.15;const lg=ac.createGain();lg.gain.value=.45;lfo.connect(lg);lg.connect(sw.gain);lfo.start();
@@ -104,8 +105,8 @@ function initSound(){
 function setGain(g,v,t=.5){if(!ac||!g)return;g.gain.cancelScheduledValues(ac.currentTime);g.gain.setValueAtTime(g.gain.value,ac.currentTime);g.gain.linearRampToValueAtTime(muted?0:v,ac.currentTime+t)}
 function oneShot(type,freq,q,peak,dur,attack=.05){if(!ac||muted)return;const t=ac.currentTime,s=ac.createBufferSource();s.buffer=noise(dur+.5);const f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;const g=ac.createGain();
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+attack);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.1)}
-const thunder=()=>oneShot('lowpass',170,.7,1.5,3.8,.08);
-const crash=()=>{oneShot('bandpass',850,.35,1.3,2.6);oneShot('lowpass',260,.6,1.1,2.2)};
+const thunder=()=>oneShot('lowpass',170,.7,.7,3.8,.08);
+const crash=()=>{oneShot('bandpass',850,.35,.55,2.6);oneShot('lowpass',260,.6,.5,2.2)};
 const pop=()=>{if(!ac||muted)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(90,t+.15);g.gain.setValueAtTime(.6,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g);g.connect(master);o.start(t);o.stop(t+.25);oneShot('highpass',2500,.5,.5,.25,.005)};
 function whistle(t,f0,f1,dur,peak){const o=ac.createOscillator(),g=ac.createGain(),v=ac.createOscillator(),vg=ac.createGain();o.type='sine';
   o.frequency.setValueAtTime(f0,t);o.frequency.linearRampToValueAtTime(f1,t+dur);v.frequency.value=7;vg.gain.value=f0*.012;v.connect(vg);vg.connect(o.frequency);
@@ -227,14 +228,14 @@ function plumStep(dt,t,on){
     if(b.x>W+80||!on&&b.state!=='sing'&&b.x>W){birds.splice(i,1);continue}
     drawBird(b)}
 }
-function shakeTree(){breeze=1;petalBurst(140,true);oneShot('bandpass',700,.4,.9,1.4,.15);if(birds.length<2)spawnBird()}
+function shakeTree(){breeze=1;petalBurst(140,true);oneShot('bandpass',700,.4,.35,1.4,.15);if(birds.length<2)spawnBird()}
 
 /* ================= interaction ================= */
 let scene=-1; // sticks after a print is found, so guests can tilt/shake freely
 const LN=(navigator.language||'en').toLowerCase().startsWith('ja')?0:(navigator.language||'').toLowerCase().startsWith('zh')?2:1;
 function act(i,step){$('actt').textContent=ACT[i][step].split(' ・ ')[LN];$('act').style.opacity=1}
 function interact(){
-  if(scene===0){umbOpen=!umbOpen;pop();setGain(patter,umbOpen?.55:0,.3);setGain(bed[0],umbOpen?.25:.45);act(0,umbOpen?1:0)}
+  if(scene===0){umbOpen=!umbOpen;pop();setGain(patter,umbOpen?.22:0,.3);setGain(bed[0],umbOpen?.08:LV[0]);act(0,umbOpen?1:0)}
   if(scene===1){rowPower=1;bigWave()}
   if(scene===2)shakeTree();
 }
@@ -278,7 +279,7 @@ function sayOne(text,token){return new Promise(res=>{
   try{const u=new SpeechSynthesisUtterance(text);u.lang=VL[LN];const v=pickVoice();if(v)u.voice=v;u.rate=LN===1?.95:1;u.pitch=.8;
     const t0=performance.now(),minD=Math.max(1800,text.length*(LN===1?55:130));let done=false;const fin=()=>{if(!done){done=true;setTimeout(res,Math.max(350,minD-(performance.now()-t0)))}};u.onend=fin;u.onerror=fin;setTimeout(fin,Math.max(4000,text.length*(LN===1?110:260)));
     speechSynthesis.speak(u)}catch(e){fallback()}})}
-function duck(on){if(master&&ac){master.gain.cancelScheduledValues(ac.currentTime);master.gain.linearRampToValueAtTime(on?.35:.9,ac.currentTime+.4)}}
+function duck(on){if(master&&ac){master.gain.cancelScheduledValues(ac.currentTime);master.gain.linearRampToValueAtTime(on?.25:.7,ac.currentTime+.4)}}
 async function guide(i){
   if(!guideOn)return;
   const token=++talkToken;try{speechSynthesis.cancel()}catch(e){}
@@ -303,7 +304,7 @@ function unlockSpeech(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0
 let mind=null;const clock=new THREE.Clock();
 function enter(i){
   if(scene!==i){scene=i;umbOpen=false;setGain(patter,0,.2);
-    [0,1,2].forEach(k=>setGain(bed[k],k===i?(k===1?.6:.45):0,.8));
+    [0,1,2].forEach(k=>setGain(bed[k],k===i?LV[k]:0,.8));
     if(i===0){flash=1;thunder();nextBolt=clock.elapsedTime+rand(6,9)}
     if(i===1){burst(220,W/2,H*.6);crash()}
     if(i===2){petalBurst(80,false);setTimeout(()=>{if(scene===2)spawnBird()},1200)}
@@ -328,7 +329,7 @@ async function start(){
     rainStep(dt,t,scene===0);waveStep(dt,t,scene===1);plumStep(dt,t,scene===2)});
 }
 $('go').addEventListener('click',start);
-$('snd').addEventListener('click',()=>{muted=!muted;$('snd').textContent=muted?'×':'♪';if(scene>=0)setGain(bed[scene],muted?0:.5);if(scene===0)setGain(patter,muted||!umbOpen?0:.55)});
+$('snd').addEventListener('click',()=>{muted=!muted;$('snd').textContent=muted?'×':'♪';if(scene>=0)setGain(bed[scene],muted?0:LV[scene]);if(scene===0)setGain(patter,muted||!umbOpen?0:.22)});
 window.__t={enter,interact,setTilt:v=>{tilt=v}};
 </script>
 </body>
