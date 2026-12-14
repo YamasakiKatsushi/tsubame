@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kabuki Face · Tsubame Black House</title>
+<style>
+:root{--kaki:#C8602A;--kinari:#F3EEE3}
+*{box-sizing:border-box}
+html,body{margin:0;background:#161412;color:var(--kinari);font:16px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+#stage{position:relative;margin:max(10px,env(safe-area-inset-top)) auto 0;width:min(100vw,560px);aspect-ratio:4/5;background:#000;overflow:hidden}
+#cv{width:100%;height:100%;display:block}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:700 120px/1 serif;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.bar{display:flex;align-items:center;justify-content:space-around;padding:14px 16px max(18px,env(safe-area-inset-bottom))}
+.bar button{min-width:56px;min-height:48px;border-radius:999px;border:1.5px solid #5c564d;background:transparent;color:var(--kinari);font-size:13px;padding:0 12px}
+#shoot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#c0242a}
+#start{position:fixed;inset:0;z-index:10;background:#161412;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px 22px}
+#start h1{font:700 28px/1.2 "Hiragino Mincho ProN","Noto Serif JP",serif;margin:0}#start p{margin:0;color:#d9d0c2;font-size:15px}
+#go{min-height:52px;border:0;border-radius:999px;background:#c0242a;color:#fff;font:700 17px/1 inherit}
+#sheet{position:fixed;inset:0;z-index:20;background:rgba(22,20,18,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px}
+#sheet img{max-width:92vw;max-height:60vh;border-radius:10px}
+#sheet button{min-height:48px;padding:0 22px;border-radius:999px;border:0;font:700 16px/48px inherit}
+#save{background:var(--kaki);color:#fff}#back{background:var(--kinari);color:#1E1E1E}
+#sheet p{margin:0;font-size:13px;color:#d9d0c2;text-align:center;white-space:pre-wrap}
+</style></head><body>
+<div id="start">
+  <img src="img/mark.svg" alt="" style="width:64px">
+  <h1>歌舞伎の顔になる<br><span style="font-size:17px;color:#e35b4f">Kabuki Face · 变身歌舞伎脸</span></h1>
+  <p>写楽が描いた役者のように、隈取（くまどり）の顔で見得を切ろう。<br>Strike a pose like the actors in Sharaku's prints.<br>像写乐画中的演员一样，画上隈取亮个相。</p>
+  <p style="font-size:13px">映像はスマホの中だけで処理されます。 Nothing leaves your phone.</p>
+  <button id="go">はじめる ・ Start ・ 开始</button>
+</div>
+<div id="stage"><canvas id="cv" width="720" height="900"></canvas><div id="count"></div><div id="flash"></div></div>
+<div class="bar"><button id="style">筋隈</button><button id="shoot" aria-label="shutter"></button><button id="timer">3s</button></div>
+<div id="sheet"><img id="out" alt=""><button id="save"></button><button id="back"></button><p id="cap"></p></div>
+<script>
+window.MPF=location.hostname==="localhost"?"mpf/":"https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/";
+window.MPS=location.hostname==="localhost"?"mps/":"https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/";
+document.write('<script src="'+MPF+'face_mesh.js"><\/script><script src="'+MPS+'selfie_segmentation.js"><\/script>');
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const L=(navigator.language||'en').toLowerCase().startsWith('ja')?'ja':(navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en';
+const UI={save:{ja:'保存・シェア',en:'Save / Share',zh:'保存・分享'},back:{ja:'もう一枚',en:'Take another',zh:'再拍一张'}};
+const NAMES=['つばめ屋','浅草屋','隅田屋','雷門屋','黒屋'];
+const cv=$('cv'),cx=cv.getContext('2d');const video=document.createElement('video');video.playsInline=true;video.muted=true;
+let lm=null,mask=null,styleN=0,timer=true,yago=NAMES[Math.floor(Math.random()*NAMES.length)];
+// mica background (Sharaku's dark kira-zuri ground)
+const mica=document.createElement('canvas');mica.width=720;mica.height=900;{const m=mica.getContext('2d');const g=m.createLinearGradient(0,0,0,900);g.addColorStop(0,'#3a3734');g.addColorStop(1,'#1f1d1b');m.fillStyle=g;m.fillRect(0,0,720,900);
+  for(let i=0;i<5000;i++){m.fillStyle=`rgba(255,255,255,${Math.random()*.12})`;m.fillRect(Math.random()*720,Math.random()*900,1.2,1.2)}}
+const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const LIPS=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
+// kumadori designs in face-local units (u = outward, v = up, in face widths), anchored at a landmark per side
+const STY=[
+ {name:'筋隈',w:.045,lines:[['outer',[[0,0],[.03,.08],[.06,.18],[.07,.3],[.05,.42]]],['inner',[[0,0],[.01,.1],[.04,.2],[.04,.3]]],['outer',[[0,-.02],[.03,-.1],[.02,-.2],[-.02,-.3]]]]},
+ {name:'むきみ',w:.032,lines:[['outer',[[0,0],[.03,.07],[.06,.15],[.07,.22]]],['outer',[[-.02,.035],[-.08,.06],[-.15,.06]]]]},
+ {name:'一本隈',w:.04,lines:[['outer',[[-.19,.1],[-.1,.17],[.02,.16],[.08,.05],[.07,-.12],[.03,-.28]]]]}];
+const U_OUT=[61,185,40,39,37,0,267,269,270,409,291],U_IN=[308,415,310,311,312,13,82,81,80,191,78];
+const D_OUT=[291,375,321,405,314,17,84,181,91,146,61],D_IN=[78,95,88,178,87,14,317,402,318,324,308];
+function spline(pts,n=8){const out=[];const p=[pts[0],...pts,pts[pts.length-1]];
+  for(let i=1;i<p.length-2;i++)for(let t=0;t<n;t++){const u=t/n,u2=u*u,u3=u2*u;const f=(a,b,c,d)=>.5*((2*b)+(-a+c)*u+(2*a-5*b+4*c-d)*u2+(-a+3*b-3*c+d)*u3);
+    out.push([f(p[i-1][0],p[i][0],p[i+1][0],p[i+2][0]),f(p[i-1][1],p[i][1],p[i+1][1],p[i+2][1])])}
+  out.push(pts[pts.length-1]);return out}
+function brush(ctx,pts,w0,col){const n=pts.length;for(let i=0;i<n;i++){const k=i/(n-1);const r=w0*(k<.15?.55+3*k:1-.92*Math.pow((k-.15)/.85,1.3));
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(pts[i][0],pts[i][1],Math.max(.6,r/2),0,Math.PI*2);ctx.fill()}}
+function P(i,W,H,mir){const p=lm[i];let x=p.x*W;if(mir)x=W-x;return [x,p.y*H]}
+function poly(ctx,a,b,g){ctx.beginPath();[...a,...b].forEach((i,k)=>{const [x,y]=g(i);k?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fill()}
+function drawFace(ctx,W,H,mir,map){
+  if(!lm)return;const g=i=>{const [x,y]=P(i,map.w,map.h,mir);return [map.x+x,map.y+y]};
+  const fw=Math.hypot(g(234)[0]-g(454)[0],g(234)[1]-g(454)[1]);
+  ctx.save();ctx.beginPath();OVAL.forEach((i,k)=>{const [x,y]=g(i);k?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();
+  try{ctx.filter=`blur(${fw*.012}px)`}catch(e){}ctx.fillStyle='rgba(250,246,238,.6)';ctx.fill();ctx.filter='none';ctx.clip();
+  const st=STY[styleN];
+  const up=(()=>{const a=g(10),b=g(152);const dx=a[0]-b[0],dy=a[1]-b[1],l=Math.hypot(dx,dy);return [dx/l,dy/l]})();
+  const rt=(()=>{const a=g(454),b=g(234);const dx=a[0]-b[0],dy=a[1]-b[1],l=Math.hypot(dx,dy);return [dx/l,dy/l]})();
+  const C=g(168);
+  for(const side of [[33,107],[263,336]]){
+    const O=g(side[0]),I=g(side[1]);const sgn=Math.sign((O[0]-C[0])*rt[0]+(O[1]-C[1])*rt[1])||1;
+    for(const [anc,pts0] of st.lines){const A=anc==='outer'?O:I;
+      const pts=pts0.map(([u,v])=>[A[0]+(u*sgn*rt[0]+v*up[0])*fw,A[1]+(u*sgn*rt[1]+v*up[1])*fw]);
+      const sp=spline(pts,10);ctx.globalAlpha=.35;brush(ctx,sp.map(([x,y])=>[x+fw*.004,y+fw*.004]),fw*st.w*1.25,'#8e1418');ctx.globalAlpha=.95;brush(ctx,sp,fw*st.w,'#c41e25');ctx.globalAlpha=1}}
+  ctx.restore();
+  // bold brows drawn high
+  for(const br of [[107,66,105,63,70],[336,296,334,293,300]]){const sp=spline(br.map(g).map(([x,y])=>[x,y-fw*.03]),10);brush(ctx,sp,fw*.05,'#151311')}
+  for(const ey of [[133,158,159,160,33,130],[362,385,386,387,263,359]]){const sp=spline(ey.map(g),8);brush(ctx,sp,fw*.016,'#151311')}
+  ctx.fillStyle='rgba(180,18,32,.9)';poly(ctx,U_OUT,U_IN,g);poly(ctx,D_OUT,D_IN,g);
+}
+function render(ctx,W,H){
+  ctx.drawImage(mica,0,0,W,H);
+  if(!video.videoWidth)return;
+  const vw=video.videoWidth,vh=video.videoHeight,sc=Math.max(W/vw,H/vh),dw=vw*sc,dh=vh*sc,dx=(W-dw)/2,dy=(H-dh)/2;
+  const pc=render.pc||(render.pc=document.createElement('canvas'));pc.width=W;pc.height=H;const px=pc.getContext('2d');
+  px.save();px.translate(W,0);px.scale(-1,1);px.drawImage(video,dx,dy,dw,dh);
+  if(mask){px.globalCompositeOperation='destination-in';px.drawImage(mask,dx,dy,dw,dh)}px.restore();
+  // print-like grading of the person
+  try{ctx.filter='contrast(1.15) saturate(.75) sepia(.18)'}catch(e){}ctx.drawImage(pc,0,0);ctx.filter='none';
+  drawFace(ctx,W,H,true,{x:W-(dx+dw),y:dy,w:dw,h:dh});
+  // print border and cartouche
+  ctx.strokeStyle='#efe6d2';ctx.lineWidth=W*.022;ctx.strokeRect(W*.011,H*.009,W*.978,H*.982);
+  const cw=W*.11,chh=H*.3;ctx.fillStyle='#efe6d2';ctx.fillRect(W*.05,H*.04,cw,chh);ctx.strokeStyle='#1e1e1e';ctx.lineWidth=2;ctx.strokeRect(W*.05+4,H*.04+4,cw-8,chh-8);
+  ctx.fillStyle='#1e1e1e';ctx.font=`700 ${cw*.55}px "Hiragino Mincho ProN","Noto Serif JP",serif`;ctx.textAlign='center';
+  [...yago].forEach((ch,i)=>ctx.fillText(ch,W*.05+cw/2,H*.04+cw*.75+i*cw*.62));
+  ctx.fillStyle='#c0242a';ctx.fillRect(W*.05+cw*.2,H*.04+chh-cw*.75,cw*.6,cw*.6);ctx.fillStyle='#efe6d2';ctx.font=`700 ${cw*.36}px serif`;ctx.fillText('燕',W*.05+cw/2,H*.04+chh-cw*.32);
+  ctx.textAlign='right';ctx.fillStyle='rgba(239,230,210,.9)';ctx.font=`700 ${W*.026}px sans-serif`;ctx.fillText('Tsubame Black House ・ Asakusa',W*.95,H*.965);ctx.textAlign='left';
+}
+let busy=false,fm,ss,frameN=0;
+async function loop(){if(!busy&&video.readyState>=2){busy=true;try{await fm.send({image:video});if(frameN++%2===0)await ss.send({image:video})}catch(e){}busy=false;render(cx,cv.width,cv.height)}requestAnimationFrame(loop)}
+$('go').addEventListener('click',async()=>{
+  $('go').textContent='…';
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:1280}},audio:false});video.srcObject=s;await video.play()}catch(e){$('go').textContent='カメラを許可してください ・ Allow the camera';return}
+  fm=new FaceMesh({locateFile:f=>MPF+f});fm.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.5,minTrackingConfidence:.5});fm.onResults(r=>{lm=r.multiFaceLandmarks&&r.multiFaceLandmarks[0]||null});
+  ss=new SelfieSegmentation({locateFile:f=>MPS+f});ss.setOptions({modelSelection:0});ss.onResults(r=>{mask=r.segmentationMask});
+  await fm.initialize();await ss.initialize();$('start').style.display='none';loop();
+});
+$('style').addEventListener('click',()=>{styleN=(styleN+1)%STY.length;$('style').textContent=STY[styleN].name;yago=NAMES[Math.floor(Math.random()*NAMES.length)]});
+$('timer').addEventListener('click',()=>{timer=!timer;$('timer').textContent=timer?'3s':'0s'});
+const caption=()=>({ja:`浅草の Tsubame Black House で、写楽の役者絵のように歌舞伎の顔になってみました。「${yago}！」`,en:`I became a kabuki actor from a Sharaku print at Tsubame Black House, Asakusa.`,zh:`在浅草的 Tsubame Black House，变成了写乐画中的歌舞伎演员。`}[L]+'\n@tsubame_asakusa\n#TsubameBlackHouse #歌舞伎 #kabuki #Sharaku #写楽 #ukiyoe #浅草 #Asakusa');
+let blob=null;
+$('shoot').addEventListener('click',async()=>{
+  if(timer){for(let n=3;n>0;n--){$('count').textContent=n;$('count').style.display='flex';await new Promise(r=>setTimeout(r,1000))}$('count').style.display='none'}
+  $('flash').style.opacity=1;setTimeout(()=>$('flash').style.opacity=0,150);
+  const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');const keep=cx;render.pc=null;
+  // render at full size
+  const old=window.__ctx;render(x,1080,1350);
+  blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));$('out').src=URL.createObjectURL(blob);
+  $('save').textContent=UI.save[L];$('back').textContent=UI.back[L];$('cap').textContent=caption();$('sheet').style.display='flex';
+  try{navigator.clipboard.writeText(caption()).catch(()=>{})}catch(e){}
+});
+$('back').addEventListener('click',()=>$('sheet').style.display='none');
+$('save').addEventListener('click',async()=>{if(!blob)return;const f=new File([blob],'kabuki-face.jpg',{type:'image/jpeg'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:caption()});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=f.name;document.body.appendChild(a);a.click();a.remove()});
+}
+</script></body></html>
