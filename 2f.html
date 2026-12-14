@@ -28,6 +28,19 @@ html,body{margin:0;height:100%;height:100dvh;background:#000;color:var(--kinari)
 #act span{display:inline-block;background:#C8602A;color:#fff;font-weight:700;padding:10px 18px;border-radius:999px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.35);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.06)}}
 @media (prefers-reduced-motion:reduce){#act span{animation:none}}
+#tg{position:fixed;left:0;bottom:0;z-index:7;height:min(44vh,420px);transform:translateX(-120%);transition:transform 1.4s cubic-bezier(.3,.7,.4,1);pointer-events:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+#tg.in{transform:translateX(-6%)}
+#tg img{height:100%;display:block;transform-origin:50% 100%}
+#tg.walk img{animation:walk .45s ease-in-out infinite}
+#tg.talk img{animation:talk 1.8s ease-in-out infinite}
+@keyframes walk{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-4%) rotate(1.5deg)}}
+@keyframes talk{0%,100%{transform:rotate(-1deg) scale(1)}50%{transform:rotate(1.2deg) scale(1.012)}}
+#bub{position:fixed;z-index:8;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(min(44vh,420px) + 6px);display:flex;opacity:0;transition:opacity .35s;pointer-events:none}
+#bub span{background:#F3EEE3;color:#1E1E1E;border-radius:16px;padding:12px 16px;font-size:16px;line-height:1.5;max-width:min(92vw,520px);box-shadow:0 6px 18px rgba(0,0,0,.35);position:relative}
+#bub span::after{content:"";position:absolute;left:44px;bottom:-10px;border:10px solid transparent;border-top-color:#F3EEE3;border-bottom:0}
+#bub b{color:#C8602A}
+#tgbtn{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 52px);z-index:6;height:44px;padding:0 12px;border-radius:22px;border:0;background:rgba(22,20,18,.78);color:#fff;font-size:13px;display:none}
+@media (prefers-reduced-motion:reduce){#tg img{animation:none!important}}
 </style>
 </head>
 <body>
@@ -40,6 +53,7 @@ html,body{margin:0;height:100%;height:100dvh;background:#000;color:var(--kinari)
     <li>神奈川沖浪裏 · The Great Wave · 神奈川冲浪里</li>
     <li>大はしあたけの夕立 · Sudden Shower over Ōhashi · 大桥骤雨</li>
     <li>亀戸梅屋舗 · Plum Garden, Kameido · 龟户梅屋铺</li>
+    <li>案内：タンギー爺さん · Your guide: Père Tanguy · 导览：唐吉老爹</li>
   </ul>
   <p style="font-size:13px">音が出ます。カメラの映像はどこにも送られません。<br>Sound on. The camera image never leaves your phone.<br>会有声音。摄像头画面不会上传。</p>
   <button id="go">はじめる ・ Start ・ 开始</button>
@@ -48,6 +62,9 @@ html,body{margin:0;height:100%;height:100dvh;background:#000;color:var(--kinari)
 <div id="hint"><span>絵を画面いっぱいに映してください ・ Fill the screen with a print ・ 让画面装满一幅画</span></div>
 <button id="snd" aria-label="sound">♪</button>
 <div id="act"><span id="actt"></span></div>
+<div id="tg"><img src="img/tanguy.webp" alt=""></div>
+<div id="bub"><span id="bubt"></span></div>
+<button id="tgbtn" aria-pressed="true">解説 ON</button>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 <script type="module">
@@ -231,6 +248,57 @@ addEventListener('devicemotion',e=>{const a=e.acceleration||{};const m=Math.hypo
 async function askMotion(){try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
   try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}}
 
+
+/* ================= Père Tanguy, the guide ================= */
+const NAMES=[['「大はしあたけの夕立」','Sudden Shower over Ōhashi','《大桥骤雨》'],['北斎の大波','the Great Wave','北斋的巨浪'],['「亀戸梅屋舗」','the Plum Garden','《龟户梅屋铺》']];
+const T={
+ intro:['ボンジュール！わしはタンギー爺さん。パリで絵の具屋をやっていた。','Bonjour! I am Père Tanguy. I sold paints in Paris.','Bonjour！我是唐吉老爹，在巴黎开过颜料店。'],
+ intro2:['ゴッホはうちの常連でね、こんな浮世絵の前でわしを描いてくれたんだ。','Vincent van Gogh was my regular. He painted me in front of prints like these.','梵高是我的常客，他就在这样的浮世绘前给我画了肖像。'],
+ s:[
+  [['これは広重の「大はしあたけの夕立」。急な雨に走る人たち、いいだろう？','This is Hiroshige\'s Sudden Shower over Ōhashi. Look at them run!','这是广重的《大桥骤雨》。看，大家在雨里奔跑！'],
+   ['ヴィンセントはこれを油絵で写した。雨の線まで一本一本ね。','Vincent copied it in oils, every line of rain.','文森特用油画临摹了它，连雨丝都一笔一笔画。'],
+   ['さあ、画面をタップして傘をさしてごらん。','Go on, tap to open your umbrella!','来，点一下屏幕撑开伞吧！']],
+  [['北斎の大波だ！パリでも大評判でね。','Hokusai\'s Great Wave! Paris adored it.','北斋的巨浪！巴黎人爱极了它。'],
+   ['ドビュッシーは、自分の曲「海」の楽譜の表紙にこの波を使った。北斎はこの浅草で暮らした人だよ。','Debussy put it on the cover of his music, La Mer. And Hokusai lived right here in Asakusa.','德彪西把它印在乐曲《大海》的封面上。北斋就住在这里，浅草。'],
+   ['スマホを左右に傾けて、舟をこいでごらん。','Tilt your phone and row the boat!','左右倾斜手机，划船吧！']],
+  [['広重の「亀戸梅屋舗」。手前にどーんと枝を置く、大胆な構図だろう？','Hiroshige\'s Plum Garden. Such a bold branch, right in front!','广重的《龟户梅屋铺》。把树枝放在最前面，多大胆！'],
+   ['ヴィンセントはこれも写した。日本では、梅には鶯がつきものらしいね。','Vincent copied this one too. In Japan, plum blossoms come with a bush warbler.','文森特也临摹了这幅。在日本，梅花总配着黄莺。'],
+   ['スマホを振って、梅を揺らしてごらん。','Shake your phone and shake the tree!','摇一摇手机，摇动梅树吧！']]],
+ next:['次は{n}を見においで。','Next, come and see {n}.','下一幅，去看看{n}吧。'],
+ done:['全部見たね、メルシー！動画を撮ったら #TsubameBlackHouse で見せておくれ。','You have seen them all. Merci! If you filmed it, share it with #TsubameBlackHouse.','全部看完啦，Merci！拍了视频的话，用 #TsubameBlackHouse 给我看看吧。']};
+const VL=['ja-JP','en-US','zh-CN'];
+let guideOn=true,greeted=false,visited=new Set(),talking=null,talkToken=0;
+const tg=$('tg'),bub=$('bub'),bubt=$('bubt');
+function pickVoice(){try{const vs=speechSynthesis.getVoices();return vs.find(v=>v.lang===VL[LN])||vs.find(v=>v.lang&&v.lang.startsWith(VL[LN].slice(0,2)))||null}catch(e){return null}}
+function sayOne(text,token){return new Promise(res=>{
+  if(token!==talkToken)return res();
+  bubt.textContent=text;bub.style.opacity=1;
+  const fallback=()=>setTimeout(res,Math.max(2200,text.length*(LN===1?70:160)));
+  if(!('speechSynthesis' in window)||muted)return fallback();
+  try{const u=new SpeechSynthesisUtterance(text);u.lang=VL[LN];const v=pickVoice();if(v)u.voice=v;u.rate=LN===1?.95:1;u.pitch=.8;
+    const t0=performance.now(),minD=Math.max(1800,text.length*(LN===1?55:130));let done=false;const fin=()=>{if(!done){done=true;setTimeout(res,Math.max(350,minD-(performance.now()-t0)))}};u.onend=fin;u.onerror=fin;setTimeout(fin,Math.max(4000,text.length*(LN===1?110:260)));
+    speechSynthesis.speak(u)}catch(e){fallback()}})}
+function duck(on){if(master&&ac){master.gain.cancelScheduledValues(ac.currentTime);master.gain.linearRampToValueAtTime(on?.35:.9,ac.currentTime+.4)}}
+async function guide(i){
+  if(!guideOn)return;
+  const token=++talkToken;try{speechSynthesis.cancel()}catch(e){}
+  tg.classList.remove('in','talk');tg.classList.add('walk');void tg.offsetWidth;
+  await new Promise(r=>setTimeout(r,250));if(token!==talkToken)return;
+  tg.classList.add('in');await new Promise(r=>setTimeout(r,1400));if(token!==talkToken)return;
+  tg.classList.remove('walk');tg.classList.add('talk');duck(true);$('act').style.opacity=0;
+  const lines=[];if(!greeted){lines.push(T.intro[LN],T.intro2[LN]);greeted=true}
+  for(const l of T.s[i])lines.push(l[LN]);
+  visited.add(i);const left=[0,1,2].filter(k=>!visited.has(k));
+  lines.push(left.length?T.next[LN].replace('{n}',NAMES[left[0]][LN]):T.done[LN]);
+  for(const l of lines){if(token!==talkToken)return;await sayOne(l,token)}
+  if(token!==talkToken)return;
+  duck(false);bub.style.opacity=0;if(scene===i)act(i,0);tg.classList.remove('talk');tg.classList.add('walk');tg.classList.remove('in');
+  setTimeout(()=>{if(token===talkToken)tg.classList.remove('walk')},1500);
+}
+function stopGuide(){talkToken++;try{speechSynthesis.cancel()}catch(e){}duck(false);bub.style.opacity=0;tg.classList.remove('in','talk','walk')}
+$('tgbtn').addEventListener('click',()=>{guideOn=!guideOn;$('tgbtn').textContent=guideOn?['解説 ON','Guide ON','导览 开'][LN]:['解説 OFF','Guide OFF','导览 关'][LN];$('tgbtn').setAttribute('aria-pressed',guideOn);if(!guideOn)stopGuide();else if(scene>=0)guide(scene)});
+function unlockSpeech(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);speechSynthesis.getVoices()}catch(e){}}
+
 /* ================= AR ================= */
 let mind=null;const clock=new THREE.Clock();
 function enter(i){
@@ -239,18 +307,20 @@ function enter(i){
     if(i===0){flash=1;thunder();nextBolt=clock.elapsedTime+rand(6,9)}
     if(i===1){burst(220,W/2,H*.6);crash()}
     if(i===2){petalBurst(80,false);setTimeout(()=>{if(scene===2)spawnBird()},1200)}
+    setTimeout(()=>{if(scene===i)guide(i)},900);
   }
   $('capt').innerHTML=CAP[i];$('cap').style.opacity=1;$('hint').style.opacity=0;act(i,0);
 }
 async function start(){
   $('go').disabled=true;$('go').textContent='…';
   try{initSound()}catch(e){}
+  unlockSpeech();
   await askMotion();
   mind=new MindARThree({container:$('ar'),imageTargetSrc:'targets_2f.mind',maxTrack:1,uiScanning:'no',uiLoading:'yes',filterMinCF:.001,filterBeta:10,missTolerance:8,warmupTolerance:3});
   const {renderer,scene:sc,camera}=mind;
   for(let i=0;i<3;i++){const a=mind.addAnchor(i);a.onTargetFound=()=>enter(i)}
   try{await mind.start()}catch(e){$('go').disabled=false;$('go').textContent='カメラを許可してください ・ Allow the camera';return}
-  $('start').style.display='none';$('snd').style.display='block';
+  $('start').style.display='none';$('snd').style.display='block';$('tgbtn').style.display='block';$('tgbtn').textContent=['解説 ON','Guide ON','导览 开'][LN];
   if(ac&&ac.state==='suspended')ac.resume();
   setTimeout(()=>dispatchEvent(new Event('resize')),600);
   renderer.setAnimationLoop(()=>{const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime;
