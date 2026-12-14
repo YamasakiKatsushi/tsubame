@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2F · Hiroshige's Sumida River | Tsubame Black House</title>
+<style>
+:root{--kaki:#C8602A;--ink:#1E1E1E;--kinari:#F3EEE3}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--kinari);font:16px/1.55 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
+#ar{position:fixed;inset:0}
+#start{position:fixed;inset:0;z-index:10;background:#161412;display:flex;flex-direction:column;justify-content:center;padding:28px max(22px,env(safe-area-inset-left)) 28px;gap:14px}
+#start .mark{width:64px;height:64px}
+#start h1{font:700 30px/1.15 "Hiragino Mincho ProN","Noto Serif JP",serif;margin:0}
+#start h1 small{display:block;font-size:15px;color:var(--kaki);margin-top:8px;font-family:inherit}
+#start p{margin:0;color:#d9d0c2;font-size:15px}
+#start ul{margin:0;padding-left:18px;color:#d9d0c2;font-size:14px}
+#go{margin-top:8px;min-height:52px;border:0;border-radius:999px;background:var(--kaki);color:#fff;font:700 17px/1 inherit;cursor:pointer}
+#go:disabled{opacity:.6}
+#hint{position:fixed;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));z-index:5;text-align:center;pointer-events:none}
+#hint span{display:inline-block;background:rgba(22,20,18,.78);padding:10px 16px;border-radius:999px;font-size:14px;max-width:92vw}
+#cap{position:fixed;left:0;right:0;top:max(14px,env(safe-area-inset-top));z-index:5;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s}
+#cap span{display:inline-block;background:rgba(22,20,18,.82);padding:8px 14px;border-radius:10px;font-size:14px;line-height:1.4}
+#cap b{color:var(--kaki)}
+#snd{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:6;width:44px;height:44px;border-radius:50%;border:0;background:rgba(22,20,18,.78);color:#fff;font-size:18px;display:none}
+.mindar-ui-overlay .mindar-ui-scanning{display:none!important}
+</style>
+</head>
+<body>
+<div id="ar"></div>
+<div id="start">
+  <img class="mark" src="img/mark.svg" alt="">
+  <h1 id="t1">2階　隅田川の世界<small id="t2">Hiroshige &amp; Hokusai's Edo ・ 广重与北斋的江户</small></h1>
+  <p id="t3">壁の浮世絵にスマホをかざすと、絵が動き出します。<br>Point your phone at the prints on the wall. They come alive.<br>把手机对准墙上的浮世绘，画就会动起来。</p>
+  <ul>
+    <li>神奈川沖浪裏 · The Great Wave · 神奈川冲浪里</li>
+    <li>大はしあたけの夕立 · Sudden Shower over Ōhashi · 大桥骤雨</li>
+    <li>亀戸梅屋舗 · Plum Garden, Kameido · 龟户梅屋铺</li>
+  </ul>
+  <p style="font-size:13px">音が出ます。カメラの映像はどこにも送られません。<br>Sound on. The camera image never leaves your phone.<br>会有声音。摄像头画面不会上传。</p>
+  <button id="go">はじめる ・ Start ・ 开始</button>
+</div>
+<div id="cap"><span id="capt"></span></div>
+<div id="hint"><span>絵を画面いっぱいに映してください ・ Fill the screen with a print ・ 让画面装满一幅画</span></div>
+<button id="snd" aria-label="sound">♪</button>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {MindARThree} from './lib/mindar-image-three.prod.js';
+
+const CAP=[
+ ['<b>歌川広重「大はしあたけの夕立」1857</b><br>Hiroshige, Sudden Shower over Ōhashi','rain'],
+ ['<b>葛飾北斎「神奈川沖浪裏」1831頃</b><br>Hokusai, The Great Wave','wave'],
+ ['<b>歌川広重「亀戸梅屋舗」1857</b><br>Hiroshige, Plum Garden in Kameido','plum']];
+const ASPECT=[900/590,612/900,900/599]; // height / width of each target
+const $=id=>document.getElementById(id);
+
+/* ---------- sound (all synthesised) ---------- */
+let ac=null,master=null,gains=[],muted=false;
+function noise(sec){const b=ac.createBuffer(1,ac.sampleRate*sec,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
+function loopNoise(filterType,freq,q){const s=ac.createBufferSource();s.buffer=noise(3);s.loop=true;const f=ac.createBiquadFilter();f.type=filterType;f.frequency.value=freq;f.Q.value=q;s.connect(f);s.start();return f}
+function initSound(){
+  ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.9;master.connect(ac.destination);
+  // rain: bright hiss
+  const g0=ac.createGain();g0.gain.value=0;loopNoise('highpass',1800,.4).connect(g0);g0.connect(master);
+  // wave: low roar with slow swell
+  const g1=ac.createGain();g1.gain.value=0;const sw=ac.createGain();sw.gain.value=.6;loopNoise('lowpass',520,.7).connect(sw);sw.connect(g1);g1.connect(master);
+  const lfo=ac.createOscillator();lfo.frequency.value=.13;const lg=ac.createGain();lg.gain.value=.45;lfo.connect(lg);lg.connect(sw.gain);lfo.start();
+  // plum: soft wind + bush-warbler call
+  const g2=ac.createGain();g2.gain.value=0;const wind=ac.createGain();wind.gain.value=.25;loopNoise('bandpass',700,.6).connect(wind);wind.connect(g2);g2.connect(master);
+  gains=[g0,g1,g2];
+}
+function warbler(){
+  if(!ac||muted||gains[2].gain.value<.05)return;
+  const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='sine';
+  // "hoo... hokekyo"
+  o.frequency.setValueAtTime(1150,t);o.frequency.linearRampToValueAtTime(1250,t+.7);
+  o.frequency.setValueAtTime(2300,t+.95);o.frequency.linearRampToValueAtTime(2700,t+1.05);o.frequency.setValueAtTime(2400,t+1.15);o.frequency.linearRampToValueAtTime(3000,t+1.25);o.frequency.setValueAtTime(2200,t+1.35);o.frequency.linearRampToValueAtTime(1900,t+1.6);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.15);g.gain.setValueAtTime(.12,t+.7);g.gain.linearRampToValueAtTime(0,t+.85);
+  g.gain.linearRampToValueAtTime(.13,t+.97);g.gain.setValueAtTime(.13,t+1.55);g.gain.linearRampToValueAtTime(0,t+1.65);
+  o.connect(g);g.connect(gains[2]);o.start(t);o.stop(t+1.7);
+}
+setInterval(warbler,5200);
+function fade(i,v){if(!ac)return;const g=gains[i].gain;g.cancelScheduledValues(ac.currentTime);g.linearRampToValueAtTime(muted?0:v,ac.currentTime+.6)}
+
+/* ---------- effects ---------- */
+function rainFX(h){
+  const grp=new THREE.Group();
+  const N=900,pos=new Float32Array(N*6),spd=new Float32Array(N);
+  for(let i=0;i<N;i++){spd[i]=.9+Math.random()*1.2;reset(i,true)}
+  function reset(i,init){const x=(Math.random()-.5)*1.25,y=init?(Math.random()-.5)*h*1.2:h*.62,z=Math.random()*.35,L=.05+Math.random()*.12;
+    pos.set([x,y,z,x+.012,y-L,z],i*6)}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const mat=new THREE.LineBasicMaterial({color:0x2a3440,transparent:true,opacity:.55});
+  grp.add(new THREE.LineSegments(geo,mat));
+  const dim=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({color:0x0b1016,transparent:true,opacity:0}));dim.position.z=.001;grp.add(dim);
+  let flash=0;
+  grp.userData.tick=dt=>{
+    for(let i=0;i<N;i++){const d=spd[i]*dt*.9;pos[i*6+1]-=d;pos[i*6+4]-=d;pos[i*6]+=d*.1;pos[i*6+3]+=d*.1;if(pos[i*6+4]<-h*.62)reset(i,false)}
+    geo.attributes.position.needsUpdate=true;
+    flash=Math.max(0,flash-dt*2);if(Math.random()<dt*.06)flash=1;
+    dim.material.opacity=.18-flash*.15;
+  };
+  return grp;
+}
+function waveFX(h){
+  const grp=new THREE.Group();
+  const tex=new THREE.TextureLoader().load('img/wave.jpg');tex.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.ShaderMaterial({uniforms:{t:{value:0},map:{value:tex}},transparent:true,
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform float t;uniform sampler2D map;varying vec2 vUv;
+      void main(){vec2 uv=vUv;
+        float sea=smoothstep(.62,.25,uv.y)*(1.-smoothstep(.55,.85,uv.x)*smoothstep(.55,.75,uv.y));
+        uv.x+=sea*.006*sin(uv.y*38.+t*2.2)+sea*.004*sin(uv.x*22.-t*1.7);
+        uv.y+=sea*.006*sin(uv.x*30.+t*1.6);
+        vec4 c=texture2D(map,uv);
+        float foam=sea*smoothstep(.78,.95,c.r)*(.5+.5*sin(t*3.+uv.x*40.));
+        gl_FragColor=vec4(c.rgb+foam*.12,1.);}`});
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(1,h),mat);plane.position.z=.002;grp.add(plane);
+  // spray from the crest (upper left of the print)
+  const N=260,pos=new Float32Array(N*3),vel=new Float32Array(N*3),life=new Float32Array(N);
+  function reset(i){const a=Math.random()*Math.PI*2;
+    pos.set([-.22+(Math.random()-.5)*.25,h*.2+(Math.random()-.5)*.12,.01],i*3);
+    vel.set([.05+Math.random()*.25,.05+Math.random()*.25,.05+Math.random()*.25],i*3);life[i]=Math.random()*2.5}
+  for(let i=0;i<N;i++)reset(i);
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const pm=new THREE.PointsMaterial({color:0xf3eee3,size:.012,transparent:true,opacity:.85});
+  grp.add(new THREE.Points(geo,pm));
+  grp.userData.tick=(dt,t)=>{mat.uniforms.t.value=t;
+    for(let i=0;i<N;i++){life[i]-=dt;if(life[i]<0){reset(i);life[i]=1.5+Math.random()*1.5}
+      vel[i*3+1]-=dt*.25;for(let k=0;k<3;k++)pos[i*3+k]+=vel[i*3+k]*dt}
+    geo.attributes.position.needsUpdate=true};
+  return grp;
+}
+function petalTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
+  x.translate(32,32);for(let k=0;k<5;k++){x.rotate(Math.PI*2/5);x.beginPath();x.ellipse(0,-13,8,13,0,0,Math.PI*2);x.fillStyle='#fff7f8';x.fill()}
+  x.beginPath();x.arc(0,0,5,0,Math.PI*2);x.fillStyle='#d9506a';x.fill();return new THREE.CanvasTexture(c)}
+function plumFX(h){
+  const grp=new THREE.Group();const tex=petalTex();
+  const N=70,items=[];
+  for(let i=0;i<N;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(.035,.035),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+    const s={m,vx:0,vy:0,vz:0,r:Math.random()*6};reset(s,true);grp.add(m);items.push(s)}
+  function reset(s,init){s.m.position.set((Math.random()-.5)*1.1,init?(Math.random()-.5)*h:h*.5,Math.random()*.08);
+    s.vx=(Math.random()-.3)*.06;s.vy=-(.05+Math.random()*.07);s.vz=.04+Math.random()*.08}
+  grp.userData.tick=(dt,t)=>{for(const s of items){s.m.position.x+=(s.vx+Math.sin(t*1.3+s.r)*.03)*dt;s.m.position.y+=s.vy*dt;s.m.position.z+=s.vz*dt;
+    s.m.rotation.x+=dt*1.7;s.m.rotation.z+=dt*.9;if(s.m.position.y<-h*.75||s.m.position.z>.6)reset(s,false)}};
+  return grp;
+}
+
+/* ---------- AR ---------- */
+let mind=null,clock=new THREE.Clock(),fx=[],active=-1;
+async function start(){
+  $('go').disabled=true;$('go').textContent='…';
+  try{initSound()}catch(e){}
+  mind=new MindARThree({container:$('ar'),imageTargetSrc:'targets_2f.mind',maxTrack:1,uiScanning:'no',uiLoading:'yes',filterMinCF:.0001,filterBeta:.001});
+  const {renderer,scene,camera}=mind;
+  const makers=[rainFX,waveFX,plumFX];
+  for(let i=0;i<3;i++){const a=mind.addAnchor(i);const g=makers[i](ASPECT[i]);g.visible=false;a.group.add(g);fx.push(g);
+    a.onTargetFound=()=>{g.visible=true;active=i;$('capt').innerHTML=CAP[i][0];$('cap').style.opacity=1;$('hint').style.opacity=0;fade(i,i===1?.55:.4)};
+    a.onTargetLost=()=>{g.visible=false;if(active===i){active=-1;$('cap').style.opacity=0;$('hint').style.opacity=1}fade(i,0)}}
+  try{await mind.start()}catch(e){$('go').disabled=false;$('go').textContent='カメラを許可してください ・ Allow the camera';return}
+  $('start').style.display='none';$('snd').style.display='block';
+  if(ac&&ac.state==='suspended')ac.resume();
+  renderer.setAnimationLoop(()=>{const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime;for(const g of fx)if(g.visible)g.userData.tick(dt,t);renderer.render(scene,camera)});
+}
+$('go').addEventListener('click',start);
+$('snd').addEventListener('click',()=>{muted=!muted;$('snd').textContent=muted?'×':'♪';if(active>=0)fade(active,muted?0:.45)});
+</script>
+</body>
+</html>
