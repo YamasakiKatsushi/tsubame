@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tsubame Photo Studio · Live</title>
+<style>
+:root{--kaki:#C8602A;--ink:#1E1E1E;--kinari:#F3EEE3}
+*{box-sizing:border-box}
+html,body{margin:0;background:#161412;color:var(--kinari);font:16px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+header{padding:max(14px,env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;gap:10px}
+header img{width:36px}header b{font:700 18px/1.2 "Hiragino Mincho ProN","Noto Serif JP",serif}header small{display:block;color:#b9b0a3;font-size:12px}
+#stage{position:relative;margin:0 auto;width:min(100vw,560px);aspect-ratio:4/5;background:#000;overflow:hidden}
+#cv{width:100%;height:100%;display:block}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#d9d0c2;font-size:15px}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:700 120px/1 serif;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 12px}
+.strip button{flex:none;width:72px;border:2px solid transparent;border-radius:8px;padding:0;background:#24201c;scroll-snap-align:start;overflow:hidden}
+.strip button[aria-pressed=true]{border-color:var(--kaki)}
+.strip img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block}
+.strip span{display:block;font-size:10px;line-height:1.2;padding:3px 4px;color:#d9d0c2;text-align:left;height:2.6em;overflow:hidden}
+.bar{display:flex;align-items:center;justify-content:space-around;padding:6px 16px max(18px,env(safe-area-inset-bottom))}
+.bar button{min-width:56px;min-height:48px;border-radius:999px;border:1.5px solid #5c564d;background:transparent;color:#F3EEE3;font-size:13px}
+#shoot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--kaki)}
+#start{position:fixed;inset:0;z-index:10;background:#161412;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px 22px}
+#start h1{font:700 28px/1.2 "Hiragino Mincho ProN","Noto Serif JP",serif;margin:0}#start p{margin:0;color:#d9d0c2;font-size:15px}
+#go{min-height:52px;border:0;border-radius:999px;background:var(--kaki);color:#fff;font:700 17px/1 inherit}
+#sheet{position:fixed;inset:0;z-index:20;background:rgba(22,20,18,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px}
+#sheet img{max-width:92vw;max-height:58vh;border-radius:10px}
+#sheet button{min-height:48px;padding:0 22px;border-radius:999px;border:0;font:700 16px/48px inherit}
+#save{background:var(--kaki);color:#fff}#back{background:#F3EEE3;color:#1E1E1E}
+#sheet p{margin:0;font-size:13px;color:#d9d0c2;text-align:center;max-width:520px;white-space:pre-wrap}
+</style></head><body>
+<div id="start">
+  <img src="img/mark.svg" alt="" style="width:64px">
+  <h1>つばめ写真館<br><span style="font-size:17px;color:var(--kaki)">Tsubame Photo Studio · 燕子照相馆</span></h1>
+  <p>浮世絵の中に、そのまま入って撮れます。<br>Step into the ukiyo-e, live.<br>直接走进浮世绘里拍照。</p>
+  <p style="font-size:13px">2階のフォトコーナーの無地の壁の前がおすすめ。映像はスマホの中だけで処理されます。<br>Best in front of the plain wall in the 2F photo corner. Nothing leaves your phone.</p>
+  <button id="go">カメラをひらく ・ Open camera ・ 打开相机</button>
+</div>
+<header><img src="img/mark.svg" alt=""><div><b>つばめ写真館</b><small id="sname"></small></div></header>
+<div id="stage"><canvas id="cv" width="720" height="900"></canvas><div id="msg"></div><div id="count"></div><div id="flash"></div></div>
+<div class="strip" id="strip"></div>
+<div class="bar"><button id="flipcam">⇄</button><button id="shoot" aria-label="shutter"></button><button id="timer">3s</button></div>
+<div id="sheet"><img id="out" alt=""><button id="save"></button><button id="back"></button><p id="cap"></p></div>
+<script>window.MPBASE=location.hostname==="localhost"?"mp/":"https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/";document.write('<script src="'+MPBASE+'selfie_segmentation.js"><\/script>')</script>
+<script>
+{
+const S=[
+{id:'ohashi',x:.38,y:1,h:0.62,over:['fx_rain.webp'],tone:[.95,1,1.05,.92],tag:'#Hiroshige #広重',
+ t:{en:'Sudden Shower over Ōhashi Bridge',ja:'大はしあたけの夕立',zh:'大桥安宅骤雨'},w:{en:'Utagawa Hiroshige, 1857',ja:'歌川広重 1857年',zh:'歌川广重 1857年'},
+ s:{en:'A summer downpour catches people crossing the Sumida River. Van Gogh loved it so much he painted a copy.',ja:'隅田川の橋で夕立に降られる人々。ゴッホが気に入って油絵で写した一枚です。',zh:'隅田川桥上，人们被夏日骤雨淋个正着。梵高非常喜欢，还画了一幅临摹。'},
+ p:{en:'Hunch your shoulders and hold an umbrella or a hat over your head. Hurry!',ja:'肩をすくめて、傘か笠を頭の上に。急ぎ足で。',zh:'缩起肩膀，把伞或斗笠举过头顶，快跑！'}},
+{id:'vangogh',x:.45,y:1,h:0.6,over:['fx_rain_vg.webp'],tag:'#VanGogh #ゴッホ',
+ t:{en:'Bridge in the Rain (after Hiroshige)',ja:'雨の大橋（広重による）',zh:'雨中的桥（仿广重）'},w:{en:'Vincent van Gogh, 1887',ja:'フィンセント・ファン・ゴッホ 1887年',zh:'文森特·梵高 1887年'},
+ s:{en:'The same bridge, painted in Paris thirty years later. Van Gogh added a border of Japanese characters he copied without reading them.',ja:'同じ橋を、30年後にパリで描いた模写。周りの漢字は、読めないまま写したものです。',zh:'同一座桥，三十年后在巴黎画成的油画。边框上的汉字是他看不懂照着描的。'},
+ p:{en:'Same pose as Hiroshige. Now you are in the Paris version.',ja:'広重と同じポーズで。今度はパリ版です。',zh:'和广重版同样的姿势，这次是巴黎版。'}},
+{id:'azuma',x:.42,y:1.12,h:0.76,line:.72,over:['azuma_fg.webp','fx_sakura.webp'],tag:'#Hiroshige #吾妻橋 #屋形船',
+ t:{en:'Azuma Bridge from a Pleasure Boat',ja:'吾妻橋金龍山遠望',zh:'吾妻桥金龙山远望'},w:{en:'Utagawa Hiroshige, 1857',ja:'歌川広重 1857年',zh:'歌川广重 1857年'},
+ s:{en:'Cherry petals fall on a boat on the Sumida River, with Azuma Bridge, Mount Fuji and the pagoda of Senso-ji. The bridge is a 10-minute walk from here.',ja:'桜の散る隅田川の屋形船から、吾妻橋と富士、浅草寺の五重塔を望みます。吾妻橋はここから歩いて10分です。',zh:'樱花飘落的隅田川游船上，远望吾妻桥、富士山和浅草寺五重塔。吾妻桥离这里步行10分钟。'},
+ p:{en:'Sit on a stool as if on the boat. Lean on one arm and look to the right, toward the pagoda.',ja:'椅子に座って舟に乗った気分で。片ひじをつき、右の五重塔の方を見ます。',zh:'坐在凳子上，假装在船里。一只手撑着，望向右边的五重塔。'}},
+{id:'wave',x:.64,y:1.08,h:0.66,line:.74,over:['wave_fg.webp'],tag:'#Hokusai #北斎 #GreatWave',
+ t:{en:'The Great Wave off Kanagawa',ja:'神奈川沖浪裏',zh:'神奈川冲浪里'},w:{en:'Katsushika Hokusai, about 1831',ja:'葛飾北斎 1831年頃',zh:'葛饰北斋 约1831年'},
+ s:{en:'The most famous wave in the world. Hokusai spent his last years in Asakusa.',ja:'世界でいちばん有名な波。北斎は晩年を浅草で過ごしました。',zh:'世界上最有名的海浪。北斋晚年住在浅草。'},
+ p:{en:'Row! Hold an imaginary oar, or brace yourself as the wave breaks.',ja:'こぎ出せ！見えない櫂を握るか、波に身構えて。',zh:'划呀！握住看不见的桨，或者摆好迎浪的架势。'}},
+{id:'plum',x:.62,y:1,h:0.62,over:['fx_plum.webp'],tag:'#Hiroshige #亀戸梅屋舗',
+ t:{en:'Plum Garden in Kameido',ja:'亀戸梅屋舗',zh:'龟户梅屋铺'},w:{en:'Utagawa Hiroshige, 1857',ja:'歌川広重 1857年',zh:'歌川广重 1857年'},
+ s:{en:'The famous Garyūbai plum tree, seen up close. Van Gogh copied this one too. Our Plum Room upstairs is named after it.',ja:'名木「臥龍梅」を大胆に手前に置いた一枚。ゴッホも写しました。3階の「梅の間」はこの絵から。',zh:'把名树“卧龙梅”大胆放在前景。梵高也临摹过。三楼的“梅之间”就取自这幅画。'},
+ p:{en:'Look up at the blossoms, or bring your face close to a flower.',ja:'花を見上げるか、花に顔を近づけて香りをかいで。',zh:'抬头看花，或者凑近闻一闻花香。'}},
+{id:'kinryuzan',x:.5,y:1,h:0.6,over:['fx_snow.webp'],tone:[1.03,1.02,.97,.98],tag:'#Hiroshige #浅草寺 #雷門',
+ t:{en:'Kinryūzan Temple, Asakusa',ja:'浅草金龍山',zh:'浅草金龙山'},w:{en:'Utagawa Hiroshige, 1856',ja:'歌川広重 1856年',zh:'歌川广重 1856年'},
+ s:{en:'Senso-ji in the snow, seen under the giant red lantern of the Thunder Gate. The same lantern hangs there today.',ja:'雷門の大提灯の下から見る、雪の浅草寺。同じ大提灯は今も下がっています。',zh:'从雷门大灯笼下望去的雪中浅草寺。同样的灯笼今天还挂在那里。'},
+ p:{en:'Open an umbrella and look up at the lantern.',ja:'傘を開いて、大提灯を見上げて。',zh:'撑开伞，抬头看大灯笼。'}},
+{id:'ryogoku',x:.68,y:1,h:0.6,tone:[.85,.95,1.1,.62],tag:'#Hiroshige #両国花火 #隅田川花火大会',
+ t:{en:'Fireworks at Ryōgoku',ja:'両国花火',zh:'两国烟火'},w:{en:'Utagawa Hiroshige, 1858',ja:'歌川広重 1858年',zh:'歌川广重 1858年'},
+ s:{en:'Fireworks over Ryōgoku Bridge. The tradition lives on as the Sumida River Fireworks every July.',ja:'両国橋に上がる花火。今も毎年7月の隅田川花火大会として続いています。',zh:'两国桥上空的烟火，如今是每年七月的隅田川花火大会。'},
+ p:{en:'Point up at the fireworks with a fan in your other hand.',ja:'うちわを持って、花火を指さして。',zh:'一手拿团扇，一手指向烟火。'}},
+{id:'matsuchiyama',x:.75,y:1,h:0.62,tone:[.88,.95,1.1,.7],tag:'#Hiroshige #待乳山',
+ t:{en:'Night View of Matsuchiyama',ja:'真乳山山谷堀夜景',zh:'真乳山山谷堀夜景'},w:{en:'Utagawa Hiroshige, 1857',ja:'歌川広重 1857年',zh:'歌川广重 1857年'},
+ s:{en:'A geisha walks along the Sumida on a spring night. Matsuchiyama hill is 15 minutes’ walk north.',ja:'春の夜、隅田川沿いを歩く芸者。待乳山は北へ歩いて15分です。',zh:'春夜里沿着隅田川漫步的艺伎。待乳山往北步行15分钟。'},
+ p:{en:'Walk beside her and look the same way, to the left.',ja:'彼女と並んで、同じ左の方を見て歩きます。',zh:'走在她身边，和她一起望向左边。'}},
+{id:'torinomachi',x:.7,y:1,h:0.62,tag:'#Hiroshige #酉の市 #猫',
+ t:{en:'Rooster Festival, Asakusa Ricefields',ja:'浅草田甫酉の町詣',zh:'浅草田圃酉之町诣'},w:{en:'Utagawa Hiroshige, 1857',ja:'歌川広重 1857年',zh:'歌川广重 1857年'},
+ s:{en:'A cat watches people walk to the Rooster Festival, with Mount Fuji far away. The festival is still held every November nearby.',ja:'酉の市へ向かう人の列を、窓辺の猫が眺めています。遠くに富士。酉の市は今も毎年11月にすぐ近くで開かれます。',zh:'窗边的猫望着去酉之市的人群，远处是富士山。酉之市至今每年十一月在附近举办。'},
+ p:{en:'Sit by the window next to the cat and gaze out at Mount Fuji.',ja:'猫の隣に座って、窓の外の富士を眺めて。',zh:'坐在猫旁边，望向窗外的富士山。'}},
+{id:'japonaise',x:.5,y:1,h:0.66,tag:'#Monet #LaJaponaise #モネ',
+ t:{en:'La Japonaise',ja:'ラ・ジャポネーズ',zh:'穿和服的卡米耶'},w:{en:'Claude Monet, 1876',ja:'クロード・モネ 1876年',zh:'克劳德·莫奈 1876年'},
+ s:{en:'Monet painted his wife Camille in a red kimono, in a room full of Japanese fans. Paris was crazy about Japan.',ja:'モネが、赤い着物を着た妻カミーユをうちわだらけの部屋で描きました。パリは日本に夢中でした。',zh:'莫奈画下穿红色和服的妻子卡米耶，满墙都是日本团扇。那时的巴黎为日本着迷。'},
+ p:{en:'Hold a fan high, turn your shoulders and smile back over them, like Camille.',ja:'うちわを高く掲げ、体をひねって振り返り、カミーユのように微笑んで。',zh:'高举团扇，侧身回眸一笑，就像卡米耶。'}}];
+const $=id=>document.getElementById(id);
+const L=(navigator.language||'en').toLowerCase().startsWith('ja')?'ja':(navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en';
+const UI={save:{ja:'保存・シェア',en:'Save / Share',zh:'保存・分享'},back:{ja:'もう一枚',en:'Take another',zh:'再拍一张'},
+ load:{ja:'準備しています…',en:'Getting ready…',zh:'准备中…'},deny:{ja:'カメラを許可してください',en:'Please allow the camera',zh:'请允许使用相机'}};
+let cur=0,facing='user',timer=true,stream=null,seg=null,mask=null,busy=false;
+const video=document.createElement('video');video.playsInline=true;video.muted=true;
+const cv=$('cv'),cx=cv.getContext('2d');const pc=document.createElement('canvas');const px=pc.getContext('2d');
+const IMG={};function img(src){if(!IMG[src]){IMG[src]=new Image();IMG[src].src=src}return IMG[src]}
+$('strip').innerHTML=S.map((s,i)=>`<button data-i="${i}" aria-pressed="${i===0}"><img src="thumbs/${s.id}.jpg" alt=""><span></span></button>`).join('');
+[...$('strip').children].forEach((b,i)=>b.querySelector('span').textContent=S[i].t[L]);
+function pick(i){cur=i;[...$('strip').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));$('sname').textContent=S[i].t[L]+' — '+S[i].w[L];
+  img('scenes/'+S[i].id+'_bg.jpg');(S[i].over||[]).forEach(o=>img('scenes/'+o))}
+$('strip').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.i)});
+const h=location.hash.slice(1);pick(Math.max(0,S.findIndex(s=>s.id===h)));
+function tint(s){const t=s.tone;if(!t)return null;const c=v=>Math.round(Math.min(255,255*v));return `rgb(${c(t[2]*t[3])},${c(t[1]*t[3])},${c(t[0]*t[3])})`}
+function render(ctx,Wd,Ht){
+  const s=S[cur];const bg=img('scenes/'+s.id+'_bg.jpg');if(bg.complete)ctx.drawImage(bg,0,0,Wd,Ht);
+  if(video.videoWidth&&mask){
+    pc.width=Wd;pc.height=Ht;const vw=video.videoWidth,vh=video.videoHeight,sc=Math.max(Wd/vw,Ht/vh),dw=vw*sc,dh=vh*sc,dx=(Wd-dw)/2,dy=(Ht-dh)/2;
+    px.save();if(facing==='user'){px.translate(Wd,0);px.scale(-1,1)}
+    px.drawImage(video,dx,dy,dw,dh);px.globalCompositeOperation='destination-in';try{px.filter='blur(1.5px)'}catch(e){}
+    px.drawImage(mask,dx,dy,dw,dh);px.filter='none';px.restore();
+    const tc=tint(s);if(tc){px.globalCompositeOperation='multiply';px.fillStyle=tc;px.fillRect(0,0,Wd,Ht);px.globalCompositeOperation='destination-in';
+      px.save();if(facing==='user'){px.translate(Wd,0);px.scale(-1,1)}px.drawImage(mask,dx,dy,dw,dh);px.restore()}
+    px.globalCompositeOperation='source-over';ctx.drawImage(pc,0,0);
+  }
+  for(const o of (s.over||[])){const im=img('scenes/'+o);if(im.complete)ctx.drawImage(im,0,0,Wd,Ht)}
+}
+async function loop(){if(!busy&&video.readyState>=2){busy=true;try{await seg.send({image:video})}catch(e){}busy=false}requestAnimationFrame(loop)}
+async function openCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:1280}},audio:false});
+  video.srcObject=stream;await video.play();
+}
+$('go').addEventListener('click',async()=>{
+  $('go').textContent=UI.load[L];
+  try{await openCam()}catch(e){$('go').textContent=UI.deny[L];return}
+  seg=new SelfieSegmentation({locateFile:f=>MPBASE+f});seg.setOptions({modelSelection:0,selfieMode:false});
+  seg.onResults(r=>{mask=r.segmentationMask;render(cx,cv.width,cv.height)});await seg.initialize();
+  $('start').style.display='none';loop();
+});
+$('flipcam').addEventListener('click',async()=>{facing=facing==='user'?'environment':'user';try{await openCam()}catch(e){}});
+$('timer').addEventListener('click',()=>{timer=!timer;$('timer').textContent=timer?'3s':'0s'});
+function caption(){const s=S[cur];const head={en:`I stepped into ${s.w.en.split(',')[0]}'s “${s.t.en}” at Tsubame Black House, Asakusa.`,ja:`浅草のTsubame Black Houseで、${s.w.ja.split(' ')[0]}「${s.t.ja}」の中に入ってみました。`,zh:`在浅草的 Tsubame Black House，走进了${s.w.zh.split(' ')[0]}的《${s.t.zh}》。`}[L];
+  return head+'\n@tsubame_asakusa\n#TsubameBlackHouse #つばめ写真館 '+s.tag+' #ukiyoe #浮世絵 #Asakusa #浅草'}
+let blob=null;
+async function shoot(){
+  if(timer){for(let n=3;n>0;n--){$('count').textContent=n;$('count').style.display='flex';await new Promise(r=>setTimeout(r,1000))}$('count').style.display='none'}
+  $('flash').style.opacity=1;setTimeout(()=>$('flash').style.opacity=0,150);
+  const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');render(x,1080,1350);
+  x.fillStyle='rgba(243,238,227,.92)';x.font='700 26px sans-serif';x.textAlign='right';x.fillText('Tsubame Black House ・ Asakusa',1050,1320);
+  blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));$('out').src=URL.createObjectURL(blob);
+  $('save').textContent=UI.save[L];$('back').textContent=UI.back[L];$('cap').textContent=caption();$('sheet').style.display='flex';
+  try{navigator.clipboard.writeText(caption()).catch(()=>{})}catch(e){}
+}
+$('shoot').addEventListener('click',shoot);
+$('back').addEventListener('click',()=>$('sheet').style.display='none');
+$('save').addEventListener('click',async()=>{if(!blob)return;const f=new File([blob],'tsubame-photo-studio.jpg',{type:'image/jpeg'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:caption()});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=f.name;document.body.appendChild(a);a.click();a.remove()});
+}
+</script></body></html>
